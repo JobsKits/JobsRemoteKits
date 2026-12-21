@@ -1,6 +1,7 @@
 {
   "version": 1,
   "files": [
+    ".github/Distribution/README.md",
     "README.md",
     "TODO/TODO.md",
     "代码/接入示例/Apple/CocoaPods/README.md",

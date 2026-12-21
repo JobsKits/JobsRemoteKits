@@ -1,0 +1,42 @@
+# JobsRemoteKits 根目录及其绑定、示例忽略本地依赖与分发产物。
+# 本地编译、调试与离线部署产物
+/发布包/
+.DS_Store
+node_modules/
+# 本机环境变量和签名密钥不得随 SDK 提交。
+.env
+*.key
+*.pem
+*.p12
+*.pfx
+
+# 本地项目技能与编译、调试、离线部署产物
+/.agents/skills/
+/代码/项目依赖/*/发布包/
+/代码/项目依赖/*/.agents/skills/
+# Rust 和各端构建输出、本地依赖及工具缓存。
+.build/
+target/
+build/
+Build/
+dist/
+Dist/
+DerivedData/
+Pods/
+.dart_tool/
+.gradle/
+.swiftpm/
+.hvigor/
+oh_modules/
+# 开发机的 IDE 状态、SDK 路径和插件登记表。
+xcuserdata/
+*.xcuserstate
+local.properties
+.flutter-plugins-dependencies
+# Node.js 依赖与 Python 字节码缓存。
+node_modules
+__pycache__/
+*.pyc
+
+# 各级项目报告仅保留在本机，含接入示例和内嵌依赖。
+项目相关报告/

@@ -1,0 +1,150 @@
+name: SDK CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: '1.95.0'
+
+jobs:
+  sdk:
+    name: SDK (${{ matrix.kind }})
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: portable
+            os: ubuntu-24.04
+            targets: >-
+              x86_64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-apple-darwin
+              x86_64-apple-darwin aarch64-linux-android aarch64-unknown-linux-ohos
+          - kind: apple
+            os: macos-15
+            targets: >-
+              aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios
+              aarch64-apple-ios-sim x86_64-apple-ios
+          - kind: windows
+            os: windows-2025
+            targets: x86_64-pc-windows-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Prepare Rust and native targets
+        shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          set -euo pipefail
+          read -r -a targets <<< "$TARGETS"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" wasm32-unknown-unknown "${targets[@]}"
+          rustc -vV
+          node --version
+          cmake --version
+      - name: Prepare SDK 36, NDK r28c and LLVM
+        if: matrix.kind == 'portable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 llvm-18 build-essential zip unzip
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          ndk="$ANDROID_HOME/ndk/28.2.13676358"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;28.2.13676358"
+          test -s "$ANDROID_HOME/platforms/android-36/android.jar"
+          grep -F 'path="platforms;android-36"' "$ANDROID_HOME/platforms/android-36/package.xml" >/dev/null
+          grep -F 'path="ndk;28.2.13676358"' "$ndk/package.xml" >/dev/null
+          grep -F '28.2.13676358' "$ndk/source.properties"
+          javac -version
+          /usr/lib/llvm-18/bin/clang++ --version
+          node --test .github/Distribution/release.test.mjs
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          {
+            echo "ANDROID_NDK_HOME=$ndk"
+            echo "JAVA_HOME=$JAVA_HOME"
+            echo "LLVM_HOME=/usr/lib/llvm-18"
+          } >> "$GITHUB_ENV"
+      - name: Check the relocated standalone preview and embedded module
+        if: matrix.kind == 'portable'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node 代码/项目代码/Core/Build.mjs wasm32-unknown-unknown
+          node 代码/接入示例/Web/BuildEmbedded.mjs
+          node 测试/Preview.mjs
+      - name: Prepare Apple toolchain
+        if: matrix.kind == 'apple'
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$(brew --prefix)/opt"
+          llvm="$prefix/llvm@18"
+          if [[ ! -x "$llvm/bin/llvm-ar" ]]; then
+            llvm="$prefix/llvm"
+            if [[ ! -x "$llvm/bin/llvm-ar" ]]; then brew install llvm; fi
+          fi
+          "$llvm/bin/clang++" --version
+          xcodebuild -version
+          swift --version
+          echo "LLVM_HOME=$llvm" >> "$GITHUB_ENV"
+      - id: toolchain
+        if: matrix.kind == 'windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          update: true
+          cache: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-llvm
+      - name: Verify Windows GNU desktop on Windows
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        env:
+          MSYS2_HOME: ${{ steps.toolchain.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_HOME 'ucrt64\bin'
+          $env:PATH = "$bin;$env:PATH"
+          $env:CXX = Join-Path $bin 'g++.exe'
+          $env:CC = Join-Path $bin 'gcc.exe'
+          & $env:CXX --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node .github/Distribution/build.mjs windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build, test, stress and verify SDK archives
+        if: matrix.kind != 'windows'
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          set -euo pipefail
+          node .github/Distribution/build.mjs "$KIND" "$RUNNER_TEMP/packages-$KIND"
+      - name: Hand verified archives to the release job
+        if: inputs.release && matrix.kind != 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.kind }}
+          path: ${{ runner.temp }}/packages-${{ matrix.kind }}/*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
