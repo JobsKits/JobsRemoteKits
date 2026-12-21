@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "files": [
+    "README.md",
+    "TODO/TODO.md",
+    "代码/接入示例/Apple/CocoaPods/README.md",
+    "代码/接入示例/README.md",
+    "代码/接入示例/Web/README.md",
+    "代码/项目代码/Core/README.md",
+    "代码/项目代码/Packages/Android/README.md",
+    "代码/项目代码/Packages/Apple/README.md",
+    "代码/项目代码/Packages/Desktop/README.md",
+    "代码/项目代码/Packages/HarmonyOS/README.md",
+    "代码/项目代码/Packages/MacOS/README.md",
+    "代码/项目代码/Packages/Web/README.md",
+    "代码/项目代码/README.md",
+    "官网/README.md",
+    "测试/README.md",
+    ".jobs-markdown-toc/README.md"
+  ],
+  "countOnly": []
+}
